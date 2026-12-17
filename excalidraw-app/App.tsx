@@ -106,6 +106,7 @@ import { UserMenu } from "./auth/UserMenu";
 import { AppFooter } from "./components/AppFooter";
 import { AppMainMenu } from "./components/AppMainMenu";
 import { AppWelcomeScreen } from "./components/AppWelcomeScreen";
+import { CloudSaveChip, useCloudSave } from "./components/CloudSaveChip";
 import {
   ExportToExcalidrawPlus,
   exportToExcalidrawPlus,
@@ -133,6 +134,7 @@ import {
   LocalData,
   localStorageQuotaExceededAtom,
 } from "./data/LocalData";
+import { CloudSave } from "./data/cloudSave";
 import { isBrowserStorageStateNewer } from "./data/tabSync";
 import { ShareDialog, shareDialogStateAtom } from "./share/ShareDialog";
 import CollabError, { collabErrorIndicatorAtom } from "./collab/CollabError";
@@ -417,6 +419,12 @@ const ExcalidrawWrapper = () => {
   const [isCollaborating] = useAtomWithInitialValue(isCollaboratingAtom, () => {
     return isCollaborationLink(window.location.href);
   });
+
+  const getSceneFiles = useCallback(
+    () => excalidrawAPI?.getFiles() ?? {},
+    [excalidrawAPI],
+  );
+  useCloudSave(excalidrawAPI ? getSceneFiles : null);
   const collabError = useAtomValue(collabErrorIndicatorAtom);
   const userToFollow = useAtomValue(userToFollowAtom);
 
@@ -669,11 +677,13 @@ const ExcalidrawWrapper = () => {
 
     const onUnload = () => {
       LocalData.flushSave();
+      CloudSave.flushNow();
     };
 
     const visibilityChange = (event: FocusEvent | Event) => {
       if (event.type === EVENT.BLUR || document.hidden) {
         LocalData.flushSave();
+        CloudSave.flushNow();
       }
       if (
         event.type === EVENT.VISIBILITY_CHANGE ||
@@ -733,6 +743,9 @@ const ExcalidrawWrapper = () => {
   ) => {
     if (collabAPI?.isCollaborating()) {
       collabAPI.syncElements(elements);
+    } else {
+      // cheap no-op unless signed in and the scene actually changed
+      CloudSave.onSceneChange(elements, appState);
     }
 
     // this check is redundant, but since this is a hot path, it's best
@@ -1057,6 +1070,9 @@ const ExcalidrawWrapper = () => {
               </Region.Item>
             </>
           )}
+          <Region.Item priority={19}>
+            <CloudSaveChip />
+          </Region.Item>
           <Region.Item priority={20}>
             <UserMenu />
           </Region.Item>
