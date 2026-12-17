@@ -28,6 +28,12 @@ export type DrawingRow = {
   updated_at: string;
 };
 
+/** a public drawing read by its share link, with its author */
+export type SharedDrawingRow = Omit<DrawingRow, "is_public"> & {
+  author_display_name: string | null;
+  author_avatar_url: string | null;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -45,7 +51,16 @@ export type Database = {
       };
     };
     Views: { [_ in never]: never };
-    Functions: { [_ in never]: never };
+    Functions: {
+      get_shared_drawing: {
+        Args: { p_share_id: string };
+        Returns: SharedDrawingRow[];
+      };
+      is_public_drawing_file: {
+        Args: { p_name: string };
+        Returns: boolean;
+      };
+    };
     Enums: { [_ in never]: never };
     CompositeTypes: { [_ in never]: never };
   };
