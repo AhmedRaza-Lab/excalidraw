@@ -100,6 +100,9 @@ import Collab, {
   isOfflineAtom,
   userToFollowAtom,
 } from "./collab/Collab";
+import { AuthDialog } from "./auth/AuthDialog";
+import { useAuthSync } from "./auth/authState";
+import { UserMenu } from "./auth/UserMenu";
 import { AppFooter } from "./components/AppFooter";
 import { AppMainMenu } from "./components/AppMainMenu";
 import { AppWelcomeScreen } from "./components/AppWelcomeScreen";
@@ -381,6 +384,8 @@ const ExcalidrawWrapper = () => {
   const isCollabDisabled = !COLLAB_ENABLED || isRunningInIframe();
 
   const { editorTheme, appTheme, setAppTheme } = useHandleAppTheme();
+
+  useAuthSync();
 
   const [langCode, setLangCode] = useAppLangCode();
 
@@ -1021,36 +1026,41 @@ const ExcalidrawWrapper = () => {
           }
         }}
       >
-        {collabAPI && isCollabAvailable && (
-          <Region area="top-right">
-            {/* not while collaborating (the collaborator list needs the
+        <Region area="top-right">
+          {collabAPI && isCollabAvailable && (
+            <>
+              {/* not while collaborating (the collaborator list needs the
                 room); first to go once it doesn't fit */}
-            {!isCollaborating && (
-              <Region.Item collapse="hide" priority={1} mobile="hide">
-                <ExcalidrawPlusPromoBanner
-                  isSignedIn={isExcalidrawPlusSignedUser}
-                />
-              </Region.Item>
-            )}
-            {collabError.message && (
-              <Region.Item mobile="hide">
-                <CollabError collabError={collabError} />
-              </Region.Item>
-            )}
-            <Region.Item collapse="render" priority={10} mobile="hide">
-              {({ collapsed }) => (
-                <LiveCollaborationTrigger
-                  isCollaborating={isCollaborating}
-                  onSelect={() =>
-                    setShareDialogState({ isOpen: true, type: "share" })
-                  }
-                  editorInterface={editorInterface}
-                  iconOnly={collapsed}
-                />
+              {!isCollaborating && (
+                <Region.Item collapse="hide" priority={1} mobile="hide">
+                  <ExcalidrawPlusPromoBanner
+                    isSignedIn={isExcalidrawPlusSignedUser}
+                  />
+                </Region.Item>
               )}
-            </Region.Item>
-          </Region>
-        )}
+              {collabError.message && (
+                <Region.Item mobile="hide">
+                  <CollabError collabError={collabError} />
+                </Region.Item>
+              )}
+              <Region.Item collapse="render" priority={10} mobile="hide">
+                {({ collapsed }) => (
+                  <LiveCollaborationTrigger
+                    isCollaborating={isCollaborating}
+                    onSelect={() =>
+                      setShareDialogState({ isOpen: true, type: "share" })
+                    }
+                    editorInterface={editorInterface}
+                    iconOnly={collapsed}
+                  />
+                )}
+              </Region.Item>
+            </>
+          )}
+          <Region.Item priority={20}>
+            <UserMenu />
+          </Region.Item>
+        </Region>
         <AppMainMenu
           onCollabDialogOpen={onCollabDialogOpen}
           isCollaborating={isCollaborating}
@@ -1106,6 +1116,8 @@ const ExcalidrawWrapper = () => {
         {excalidrawAPI && !isCollabDisabled && (
           <Collab excalidrawAPI={excalidrawAPI} />
         )}
+
+        <AuthDialog />
 
         <ShareDialog
           collabAPI={collabAPI}
