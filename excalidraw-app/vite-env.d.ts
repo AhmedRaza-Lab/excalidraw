@@ -17,6 +17,13 @@ interface ImportMetaEnv {
 
   VITE_APP_FIREBASE_CONFIG: string;
 
+  // Supabase (cloud save + auth). Missing values => local-only mode.
+  VITE_SUPABASE_URL: string;
+  VITE_SUPABASE_PUBLISHABLE_KEY: string;
+
+  // "true" to enable live collaboration (Phase 2)
+  VITE_APP_COLLAB_ENABLED: string;
+
   // whether to disable live reload / HMR. Usuaully what you want to do when
   // debugging Service Workers.
   VITE_APP_DEV_DISABLE_LIVE_RELOAD: string;

@@ -70,3 +70,9 @@ export const COOKIES = {
 export const isExcalidrawPlusSignedUser = document.cookie.includes(
   COOKIES.AUTH_STATE_COOKIE,
 );
+
+/**
+ * Live collaboration is off until it's rebuilt on Supabase Realtime.
+ * Flip VITE_APP_COLLAB_ENABLED=true to bring the socket-based collab back.
+ */
+export const COLLAB_ENABLED = import.meta.env.VITE_APP_COLLAB_ENABLED === "true";
