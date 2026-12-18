@@ -10,6 +10,8 @@ export const STORAGE_BUCKETS = {
 } as const;
 
 const url = import.meta.env.VITE_SUPABASE_URL;
+
+export const SUPABASE_URL: string | undefined = url;
 const publishableKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 
 /** false when the env vars are missing: the app then runs local-only */

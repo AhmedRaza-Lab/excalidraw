@@ -45,6 +45,8 @@ import {
   exportToPlus,
   share,
   youtubeIcon,
+  LinkIcon,
+  PlusIcon,
 } from "@excalidraw/excalidraw/components/icons";
 import { isElementLink } from "@excalidraw/element";
 import {
@@ -83,6 +85,7 @@ import {
   Provider,
   useAtom,
   useAtomValue,
+  useSetAtom,
   useAtomWithInitialValue,
   appJotaiStore,
 } from "./app-jotai";
@@ -107,6 +110,15 @@ import { AppFooter } from "./components/AppFooter";
 import { AppMainMenu } from "./components/AppMainMenu";
 import { AppWelcomeScreen } from "./components/AppWelcomeScreen";
 import { CloudSaveChip, useCloudSave } from "./components/CloudSaveChip";
+import {
+  DrawingsDialog,
+  drawingsDialogOpenAtom,
+  ShareDrawingDialog,
+  shareDrawingDialogOpenAtom,
+  SharedViewBanner,
+} from "./components/CloudDialogs";
+import { FolderOpenIcon } from "./components/icons";
+import { supabase } from "./supabase/client";
 import {
   ExportToExcalidrawPlus,
   exportToExcalidrawPlus,
@@ -134,7 +146,11 @@ import {
   LocalData,
   localStorageQuotaExceededAtom,
 } from "./data/LocalData";
-import { CloudSave } from "./data/cloudSave";
+import {
+  CloudSave,
+  downloadDrawingFiles,
+  restoreCloudScene,
+} from "./data/cloudSave";
 import { isBrowserStorageStateNewer } from "./data/tabSync";
 import { ShareDialog, shareDialogStateAtom } from "./share/ShareDialog";
 import CollabError, { collabErrorIndicatorAtom } from "./collab/CollabError";
@@ -425,6 +441,80 @@ const ExcalidrawWrapper = () => {
     [excalidrawAPI],
   );
   useCloudSave(excalidrawAPI ? getSceneFiles : null);
+
+  const setDrawingsDialogOpen = useSetAtom(drawingsDialogOpenAtom);
+  const setShareDrawingDialogOpen = useSetAtom(shareDrawingDialogOpenAtom);
+  const [sharedView, setSharedView] = useState<{
+    title: string;
+    author: string | null;
+  } | null>(null);
+
+  // Cloud: open a `?share=` link read-only, otherwise hand the editor to
+  // CloudSave once the local scene is in (so a cloud drawing it opens isn't
+  // covered by the local one loading after it).
+  useEffect(() => {
+    if (!excalidrawAPI) {
+      return;
+    }
+    let cancelled = false;
+    const shareId = new URLSearchParams(window.location.search).get("share");
+    if (shareId) {
+      // nothing of the shared drawing may be saved locally or to the cloud
+      CloudSave.setPaused(true);
+      LocalData.pauseSave("sharedView");
+    }
+
+    (async () => {
+      await initialStatePromiseRef.current.promise;
+      while (!cancelled && excalidrawAPI.getAppState().isLoading) {
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      if (cancelled) {
+        return;
+      }
+      if (!shareId || !supabase) {
+        CloudSave.attach(excalidrawAPI);
+        return;
+      }
+      const { data, error } = await supabase.rpc("get_shared_drawing", {
+        p_share_id: shareId,
+      });
+      const row = data?.[0];
+      if (cancelled) {
+        return;
+      }
+      if (error || !row) {
+        setErrorMessage(
+          "This share link doesn't work: it was turned off or never existed.",
+        );
+        return;
+      }
+      const { elements, appState, fileIds } = restoreCloudScene(row.scene);
+      excalidrawAPI.updateScene({
+        elements,
+        appState: {
+          name: row.title,
+          viewBackgroundColor: appState.viewBackgroundColor,
+          scrollX: appState.scrollX,
+          scrollY: appState.scrollY,
+          zoom: appState.zoom,
+          viewModeEnabled: true,
+        },
+        captureUpdate: CaptureUpdateAction.NEVER,
+      });
+      excalidrawAPI.history.clear();
+      setSharedView({ title: row.title, author: row.author_display_name });
+      const files = await downloadDrawingFiles(row.owner_id, row.id, fileIds);
+      if (!cancelled && files.length) {
+        excalidrawAPI.addFiles(files);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      CloudSave.attach(null);
+    };
+  }, [excalidrawAPI]);
   const collabError = useAtomValue(collabErrorIndicatorAtom);
   const userToFollow = useAtomValue(userToFollowAtom);
 
@@ -1074,7 +1164,32 @@ const ExcalidrawWrapper = () => {
             <CloudSaveChip />
           </Region.Item>
           <Region.Item priority={20}>
-            <UserMenu />
+            <UserMenu
+              extraItems={[
+                {
+                  key: "drawings",
+                  label: "My drawings",
+                  icon: FolderOpenIcon,
+                  onSelect: () => setDrawingsDialogOpen(true),
+                },
+                {
+                  key: "new",
+                  label: "New drawing",
+                  icon: PlusIcon,
+                  onSelect: () => {
+                    CloudSave.newDrawing().catch((error) =>
+                      setErrorMessage(error.message),
+                    );
+                  },
+                },
+                {
+                  key: "share",
+                  label: "Share link",
+                  icon: LinkIcon,
+                  onSelect: () => setShareDrawingDialogOpen(true),
+                },
+              ]}
+            />
           </Region.Item>
         </Region>
         <AppMainMenu
@@ -1134,6 +1249,18 @@ const ExcalidrawWrapper = () => {
         )}
 
         <AuthDialog />
+        <DrawingsDialog />
+        <ShareDrawingDialog />
+        {sharedView && (
+          <SharedViewBanner
+            title={sharedView.title}
+            author={sharedView.author}
+            onClose={() => {
+              // reload without the link: the local scene was never touched
+              window.location.href = window.location.pathname;
+            }}
+          />
+        )}
 
         <ShareDialog
           collabAPI={collabAPI}

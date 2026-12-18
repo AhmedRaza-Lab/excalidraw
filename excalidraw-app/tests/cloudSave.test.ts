@@ -5,6 +5,7 @@ import { getDefaultAppState } from "@excalidraw/excalidraw/appState";
 
 import { newElementWith } from "@excalidraw/element";
 
+import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { AppState } from "@excalidraw/excalidraw/types";
 
 const upsert = vi.fn();
@@ -14,7 +15,19 @@ vi.mock("../supabase/client", () => ({
   STORAGE_BUCKETS: { FILES: "drawing-files", THUMBNAILS: "thumbnails" },
   isSupabaseConfigured: true,
   supabase: {
-    from: () => ({ upsert }),
+    // upsert(...).select("updated_at").single() resolves to upsert's result
+    from: () => ({
+      upsert: (...args: unknown[]) => ({
+        select: () => ({ single: () => upsert(...args) }),
+      }),
+      // pullLatest: the user has no cloud drawings yet
+      select: () => ({
+        eq: () => Promise.resolve({ data: [], error: null }),
+        order: () => ({
+          limit: () => Promise.resolve({ data: [], error: null }),
+        }),
+      }),
+    }),
     storage: { from: () => ({ upload }) },
   },
 }));
@@ -65,7 +78,7 @@ describe("CloudSave", () => {
     vi.useRealTimers();
   });
 
-  it("debounces saves by 1.5s and only saves on change", async () => {
+  it("debounces saves and only saves on change", async () => {
     const rect = API.createElement({ type: "rectangle" });
 
     CloudSave.onSceneChange([rect], appState);
@@ -102,6 +115,50 @@ describe("CloudSave", () => {
     await settle();
     expect(upsert).toHaveBeenCalledTimes(2);
     expect(upsert.mock.calls[1][0].id).toBe(row.id);
+  });
+
+  it("starts a new drawing when the scene shares no element with the current one", async () => {
+    const rect: ExcalidrawElement = API.createElement({ type: "rectangle" });
+    CloudSave.onSceneChange([rect], appState);
+    await vi.advanceTimersByTimeAsync(CLOUD_SAVE_DEBOUNCE_MS);
+    await settle();
+    const firstId = upsert.mock.calls[0][0].id;
+
+    // e.g. a file opened, or the canvas cleared and redrawn
+    const ellipse = API.createElement({ type: "ellipse" });
+    CloudSave.onSceneChange(
+      [newElementWith(rect, { isDeleted: true }), ellipse],
+      appState,
+    );
+    await vi.advanceTimersByTimeAsync(CLOUD_SAVE_DEBOUNCE_MS);
+    await settle();
+
+    expect(upsert).toHaveBeenCalledTimes(2);
+    expect(upsert.mock.calls[1][0].id).not.toBe(firstId);
+    expect(upsert.mock.calls[1][0].scene.elements).toHaveLength(1);
+  });
+
+  it("clears the canvas when the user signs out or another one signs in", async () => {
+    const api = {
+      isDestroyed: false,
+      resetScene: vi.fn(),
+      history: { clear: vi.fn() },
+      getSceneElements: () => [],
+    };
+    CloudSave.attach(api as any);
+    await settle();
+    expect(api.resetScene).not.toHaveBeenCalled();
+
+    CloudSave.setUser(`user-${++userSeq}`);
+    expect(api.resetScene).toHaveBeenCalledTimes(1);
+
+    CloudSave.setUser(null);
+    expect(api.resetScene).toHaveBeenCalledTimes(2);
+
+    // signed out → signed out is not a switch
+    CloudSave.setUser(null);
+    expect(api.resetScene).toHaveBeenCalledTimes(2);
+    CloudSave.attach(null);
   });
 
   it("does not create a cloud drawing for an empty canvas", async () => {

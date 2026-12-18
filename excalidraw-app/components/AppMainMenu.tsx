@@ -12,7 +12,10 @@ import { isDevEnv } from "@excalidraw/common";
 import type { Theme } from "@excalidraw/element/types";
 
 import { LanguageList } from "../app-language/LanguageList";
+import { useAtomValue, useSetAtom } from "../app-jotai";
 import { isExcalidrawPlusSignedUser } from "../app_constants";
+import { authDialogAtom, authStateAtom } from "../auth/authState";
+import { isSupabaseConfigured } from "../supabase/client";
 
 import { saveDebugState } from "./DebugCanvas";
 
@@ -24,6 +27,8 @@ export const AppMainMenu: React.FC<{
   refresh: () => void;
 }> = React.memo((props) => {
   const { t } = useI18n();
+  const authState = useAtomValue(authStateAtom);
+  const setAuthDialog = useSetAtom(authDialogAtom);
   return (
     <MainMenu>
       <MainMenu.DefaultItems.LoadScene />
@@ -51,15 +56,27 @@ export const AppMainMenu: React.FC<{
         Excalidraw+
       </MainMenu.ItemLink>
       <MainMenu.DefaultItems.Socials />
-      <MainMenu.ItemLink
-        icon={loginIcon}
-        href={`${import.meta.env.VITE_APP_PLUS_APP}${
-          isExcalidrawPlusSignedUser ? "" : "/sign-up"
-        }?utm_source=signin&utm_medium=app&utm_content=hamburger`}
-        className="highlighted"
-      >
-        {isExcalidrawPlusSignedUser ? t("labels.signIn") : t("labels.signUp")}
-      </MainMenu.ItemLink>
+      {isSupabaseConfigured ? (
+        authState.status === "signedOut" && (
+          <MainMenu.Item
+            icon={loginIcon}
+            onSelect={() => setAuthDialog({ isOpen: true, mode: "signIn" })}
+            className="highlighted"
+          >
+            {t("labels.signIn")}
+          </MainMenu.Item>
+        )
+      ) : (
+        <MainMenu.ItemLink
+          icon={loginIcon}
+          href={`${import.meta.env.VITE_APP_PLUS_APP}${
+            isExcalidrawPlusSignedUser ? "" : "/sign-up"
+          }?utm_source=signin&utm_medium=app&utm_content=hamburger`}
+          className="highlighted"
+        >
+          {isExcalidrawPlusSignedUser ? t("labels.signIn") : t("labels.signUp")}
+        </MainMenu.ItemLink>
+      )}
       {isDevEnv() && (
         <MainMenu.Item
           icon={eyeIcon}

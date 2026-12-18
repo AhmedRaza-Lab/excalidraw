@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 
 import { atom, useSetAtom } from "../app-jotai";
+import { CloudSave } from "../data/cloudSave";
 import { supabase } from "../supabase/client";
 
 import type { Session, User } from "@supabase/supabase-js";
@@ -66,5 +67,19 @@ export const useAuthSync = () => {
 };
 
 export const signOut = async () => {
+  // upload edits still waiting on the debounce while the session is valid
+  await CloudSave.saveNow().catch((error) =>
+    console.error("Final cloud save before sign-out failed", error),
+  );
+  if (
+    (await CloudSave.hasUnsavedChanges()) &&
+    !window.confirm(
+      "Some changes haven't reached the cloud yet (you may be offline). Sign out anyway and lose them?",
+    )
+  ) {
+    return;
+  }
   await supabase?.auth.signOut();
+  // nothing of this account stays readable on a shared computer
+  await CloudSave.forgetLocalData();
 };

@@ -1,11 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Dialog } from "@excalidraw/excalidraw/components/Dialog";
 import { FilledButton } from "@excalidraw/excalidraw/components/FilledButton";
 
 import { useAtom } from "../app-jotai";
 import { GoogleIcon, LockIcon, MailIcon } from "../components/icons";
-import { supabase } from "../supabase/client";
+import { supabase, SUPABASE_URL } from "../supabase/client";
 
 import { authDialogAtom } from "./authState";
 
@@ -51,6 +51,25 @@ const AuthField = ({
   </label>
 );
 
+/** which OAuth providers the project has turned on (public endpoint) */
+let providersPromise: Promise<Partial<Record<string, boolean>>> | null = null;
+const getEnabledProviders = () => {
+  if (!providersPromise && SUPABASE_URL) {
+    providersPromise = fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+      headers: { apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY },
+    })
+      .then((res) => (res.ok ? res.json() : { external: {} }))
+      .then((settings) => settings.external ?? {})
+      .catch(() => {
+        providersPromise = null;
+        return {};
+      });
+  }
+  return (
+    providersPromise ?? Promise.resolve<Partial<Record<string, boolean>>>({})
+  );
+};
+
 const getRedirectUrl = () =>
   `${window.location.origin}${window.location.pathname}`;
 
@@ -61,6 +80,22 @@ export const AuthDialog = () => {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [googleEnabled, setGoogleEnabled] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    let cancelled = false;
+    getEnabledProviders().then((providers) => {
+      if (!cancelled) {
+        setGoogleEnabled(!!providers.google);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   if (!isOpen || !supabase) {
     return null;
@@ -148,25 +183,31 @@ export const AuthDialog = () => {
       onCloseRequest={close}
       title={isSignIn ? "Sign in to Drawlio" : "Create your Drawlio account"}
       className="AuthDialog"
+      // the email field focuses itself; the dialog would pick the first button
+      autofocus={false}
     >
       <p className="AuthDialog__lead">
         Save your drawings to the cloud and open them anywhere.
       </p>
 
-      <FilledButton
-        variant="outlined"
-        color="muted"
-        size="large"
-        fullWidth
-        icon={GoogleIcon}
-        label="Continue with Google"
-        className="AuthDialog__google"
-        onClick={signInWithGoogle}
-      />
+      {googleEnabled && (
+        <>
+          <FilledButton
+            variant="outlined"
+            color="muted"
+            size="large"
+            fullWidth
+            icon={GoogleIcon}
+            label="Continue with Google"
+            className="AuthDialog__google"
+            onClick={signInWithGoogle}
+          />
 
-      <div className="AuthDialog__divider">
-        <span>or</span>
-      </div>
+          <div className="AuthDialog__divider">
+            <span>or</span>
+          </div>
+        </>
+      )}
 
       <form className="AuthDialog__form" onSubmit={submit} noValidate>
         <AuthField

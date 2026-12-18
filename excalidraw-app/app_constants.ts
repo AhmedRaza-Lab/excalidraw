@@ -75,4 +75,5 @@ export const isExcalidrawPlusSignedUser = document.cookie.includes(
  * Live collaboration is off until it's rebuilt on Supabase Realtime.
  * Flip VITE_APP_COLLAB_ENABLED=true to bring the socket-based collab back.
  */
-export const COLLAB_ENABLED = import.meta.env.VITE_APP_COLLAB_ENABLED === "true";
+export const COLLAB_ENABLED =
+  import.meta.env.VITE_APP_COLLAB_ENABLED === "true";
