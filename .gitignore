@@ -25,3 +25,7 @@ dev-dist
 html
 meta*.json
 .claude
+
+# local hosting bundles
+/deploy/
+excalidraw-app/public/.htaccess
